@@ -205,7 +205,12 @@ namespace Screens
             }
 
             // TODO: Add your update logic here
-            characterPlaceHolder.Update(gameTime, _solids);
+            MouseState mouse = Mouse.GetState();
+            Matrix cameraTransform = GetCameraTransform();
+            Vector2 mouseWorld = Vector2.Transform(
+                new Vector2(mouse.X, mouse.Y), Matrix.Invert(cameraTransform));
+
+            characterPlaceHolder.Update(gameTime, _solids, mouseWorld);
             characterPlaceHolder.Color = Color.White;
             foreach(var gem in gems)
             {
@@ -227,7 +232,7 @@ namespace Screens
                     characterPlaceHolder.Color = Color.Green;
                     if(keys.IsKeyDown(Keys.E) && _prevKeys.IsKeyUp(Keys.E))
                     {
-                        LoadingScreen.Load(ScreenManager, true, 0, new Level1Screen());
+                        LoadingScreen.Load(ScreenManager, true, 0, new Level1Screen(characterPlaceHolder));
                         return;
                     }
                                     
@@ -241,6 +246,7 @@ namespace Screens
             if (!_relic.Collected && _relic.Bounds.CollidesWith(characterPlaceHolder.Bounds))
             {
                 _relic.Collected = true;
+                characterPlaceHolder.HasBow = true;
                 gemPickup.Play();
             }
 
@@ -308,21 +314,9 @@ namespace Screens
         public override void Draw(GameTime gameTime)
         {
             game.GraphicsDevice.Clear(Color.CornflowerBlue);
-            
-            var viewport = game.GraphicsDevice.Viewport;
-            Vector2 visibleSize = new Vector2(viewport.Width, viewport.Height) / Zoom;
 
-            Vector2 cameraPos = characterPlaceHolder.position - visibleSize / 2f;
+            Matrix transform = GetCameraTransform();
 
-            float maxX = Math.Max(0, _tilemap.WidthInPixels - visibleSize.X);
-            float maxY = Math.Max(0, _tilemap.HeightInPixels - visibleSize.Y);
-            cameraPos = Vector2.Clamp(cameraPos, Vector2.Zero, new Vector2(maxX, maxY));
-
-            Matrix transform = Matrix.CreateTranslation(-cameraPos.X, -cameraPos.Y, 0) 
-                                * Matrix.CreateScale(Zoom, Zoom, 1f);
-
-            
-             
             _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
             _tilemap.Draw(_spriteBatch);
 
@@ -385,6 +379,21 @@ namespace Screens
         private void DeleteSave()
         {
             JsonSave.DeleteSave();
+        }
+
+        private Matrix GetCameraTransform()
+        {
+            var viewport = game.GraphicsDevice.Viewport;
+            Vector2 visibleSize = new Vector2(viewport.Width, viewport.Height) / Zoom;
+
+            Vector2 cameraPos = characterPlaceHolder.position - visibleSize / 2f;
+
+            float maxX = Math.Max(0, _tilemap.WidthInPixels - visibleSize.X);
+            float maxY = Math.Max(0, _tilemap.HeightInPixels - visibleSize.Y);
+            cameraPos = Vector2.Clamp(cameraPos, Vector2.Zero, new Vector2(maxX, maxY));
+
+            return Matrix.CreateTranslation(-cameraPos.X, -cameraPos.Y, 0)
+                * Matrix.CreateScale(Zoom, Zoom, 1f);
         }
 
     }

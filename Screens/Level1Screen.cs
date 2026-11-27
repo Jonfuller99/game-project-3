@@ -60,8 +60,11 @@ namespace Screens
         private float _pauseAlpha;
         private readonly InputAction _pauseAction;
 
-        public Level1Screen()
+        public Level1Screen(TripSprite player)
         {
+
+            characterPlaceHolder = player;
+
             TransitionOnTime = TimeSpan.FromSeconds(1.5);
             TransitionOffTime = TimeSpan.FromSeconds(0.5);
 
@@ -78,7 +81,7 @@ namespace Screens
 
                 // _rain = new RainParticleSystem(game) ;
                 // game.Components.Add(_rain);
-                characterPlaceHolder = new(game);
+                // characterPlaceHolder = new(game);
 
             
                 if (_content == null)
@@ -188,25 +191,6 @@ namespace Screens
             else
                 _pauseAlpha = Math.Max(_pauseAlpha - 1f / 32, 0);
 
-            // if (IsActive)
-            // {
-            //     // Apply some random jitter to make the enemy move around.
-            //     const float randomization = 10;
-
-            //     _enemyPosition.X += (float)(_random.NextDouble() - 0.5) * randomization;
-            //     _enemyPosition.Y += (float)(_random.NextDouble() - 0.5) * randomization;
-
-            //     // Apply a stabilizing force to stop the enemy moving off the screen.
-            //     var targetPosition = new Vector2(
-            //         ScreenManager.GraphicsDevice.Viewport.Width / 2 - _gameFont.MeasureString("Insert Gameplay Here").X / 2, 
-            //         200);
-
-            //     _enemyPosition = Vector2.Lerp(_enemyPosition, targetPosition, 0.05f);
-
-            //     // This game isn't very fun! You could probably improve
-            //     // it by inserting something more interesting in this space :-)
-            // }
-
             if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.Escape))
             game.Exit();//COME BACK CHANGE TO OPTIONS MENU OR PAUSE MENU
 
@@ -226,7 +210,11 @@ namespace Screens
             _prevKeys = keys;
 
             // TODO: Add your update logic here
-            characterPlaceHolder.Update(gameTime, _solids);
+            MouseState mouse = Mouse.GetState();
+            Vector2 mouseWorld = Vector2.Transform(
+                new Vector2(mouse.X, mouse.Y), Matrix.Invert(GetCameraTransform()));
+
+            characterPlaceHolder.Update(gameTime, _solids, mouseWorld);
             characterPlaceHolder.Color = Color.White;
 
 
@@ -250,8 +238,6 @@ namespace Screens
                 if (enemy.Bounds.CollidesWith(characterPlaceHolder.Bounds))
                 {
                     characterPlaceHolder.Color = Color.Red;
-                    
-                    
             
                 }
             }
@@ -262,8 +248,18 @@ namespace Screens
                 {
                     characterPlaceHolder.Color = Color.Red;
                     
-                    
-            
+                }
+            }
+
+            foreach (var arrow in characterPlaceHolder.Arrows)
+            {
+                foreach (var enemy in enemies)
+                {
+                    if (arrow.IsAlive && arrow.Bounds.CollidesWith(enemy.Bounds))
+                    {
+                        arrow.Kill();
+                        // enemy.TakeDamage(arrow.Damage);  // once enemies have health
+                    }
                 }
             }
 
@@ -329,17 +325,7 @@ namespace Screens
         {
             game.GraphicsDevice.Clear(Color.CornflowerBlue);
             
-            var viewport = game.GraphicsDevice.Viewport;
-            Vector2 visibleSize = new Vector2(viewport.Width, viewport.Height) / Zoom;
-
-            Vector2 cameraPos = characterPlaceHolder.position - visibleSize / 2f;
-
-            float maxX = Math.Max(0, _tilemap.WidthInPixels - visibleSize.X);
-            float maxY = Math.Max(0, _tilemap.HeightInPixels - visibleSize.Y);
-            cameraPos = Vector2.Clamp(cameraPos, Vector2.Zero, new Vector2(maxX, maxY));
-
-            Matrix transform = Matrix.CreateTranslation(-cameraPos.X, -cameraPos.Y, 0) 
-                                * Matrix.CreateScale(Zoom, Zoom, 1f);
+            Matrix transform = GetCameraTransform();
 
             _spriteBatch.Begin(samplerState: SamplerState.PointClamp, transformMatrix: transform);
             _tilemap.Draw(_spriteBatch);
@@ -404,6 +390,22 @@ namespace Screens
         private void DeleteSave()
         {
             JsonSave.DeleteSave();
+        }
+
+
+        private Matrix GetCameraTransform()
+        {
+            var viewport = game.GraphicsDevice.Viewport;
+            Vector2 visibleSize = new Vector2(viewport.Width, viewport.Height) / Zoom;
+
+            Vector2 cameraPos = characterPlaceHolder.position - visibleSize / 2f;
+
+            float maxX = Math.Max(0, _tilemap.WidthInPixels - visibleSize.X);
+            float maxY = Math.Max(0, _tilemap.HeightInPixels - visibleSize.Y);
+            cameraPos = Vector2.Clamp(cameraPos, Vector2.Zero, new Vector2(maxX, maxY));
+
+            return Matrix.CreateTranslation(-cameraPos.X, -cameraPos.Y, 0)
+                * Matrix.CreateScale(Zoom, Zoom, 1f);
         }
 
     }
