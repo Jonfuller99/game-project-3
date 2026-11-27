@@ -14,7 +14,7 @@ namespace game_project_3
     /// <summary>
     /// A class representing a jet
     /// </summary>
-    public class TripSprite
+    public class TripSprite : MovingSprite
     {
         private Game game;
         private GamePadState gamePadState;
@@ -29,14 +29,13 @@ namespace game_project_3
 
         protected KeyboardState priorKeyboardState;
 
-        private Texture2D texture;
 
         private Texture2D hitbox;
         private Texture2D _bow;
         private bool _hasBow;
 
 
-        private const float BOW_SCALE = 0.25f;
+        private const float BOW_SCALE = 0.32f;
         private const float BOW_DISTANCE = 6f;                        // how far the bow sits out from the hand
         private const float BOW_ART_ANGLE = -3 * MathHelper.PiOver4;  // direction the art faces (up-left)
         private static readonly Vector2 HAND_OFFSET = new Vector2(6, 2); // from player center, when facing right
@@ -48,7 +47,6 @@ namespace game_project_3
         private Texture2D _arrow;
         private MouseState _priorMouse;
         private float _shootTimer;
-        private float _aimAngle;
         private const float SHOOT_COOLDOWN = 0.35f;
 
         public List<ArrowSprite> Arrows { get; } = new List<ArrowSprite>();
@@ -56,16 +54,15 @@ namespace game_project_3
 
         private bool flipped;
 
-        private Direction direction;
-
-        public Vector2 position;
-        
+        private Direction direction;        
         private BoundingRectangle bounds = new BoundingRectangle(new Vector2(50 - 16, 430-16), 32, 32);
 
         /// <summary>
         /// The boudning volume of the sprite
         /// </summary>
-        public BoundingRectangle Bounds => bounds;
+        public BoundingRectangle Bounds => Body;
+
+        protected override Vector2 BodySize => new Vector2(32, 32);
 
 
         /// <summary>
@@ -87,7 +84,6 @@ namespace game_project_3
         /// The color to blend with the ghost
         /// </summary>
         public Color Color {get; set;} = Color.White;
-        public Vector2 WorldSize {get; set;}
 
 
         public TripSprite(Game game)
@@ -99,9 +95,9 @@ namespace game_project_3
         /// Loads the sprite texture using the provided ContentManager
         /// </summary>
         /// <param name="content">The ContentManager to load with</param>
-        public void LoadContent(ContentManager content)
+        public override void LoadContent(ContentManager content)
         {
-            texture = content.Load<Texture2D>("Trip");
+            Texture = content.Load<Texture2D>("Trip");
             hitbox = content.Load<Texture2D>("32x32HitBox");
 
             _bow = content.Load<Texture2D>("bow");
@@ -197,16 +193,13 @@ namespace game_project_3
             priorKeyboardState = keyboardState;
 
 
-            // update the bounding box center
-            position.X = MathHelper.Clamp(position.X, bounds.Width / 2, WorldSize.X - bounds.Width / 2);
-            position.Y = MathHelper.Clamp(position.Y, bounds.Height / 2, WorldSize.Y - bounds.Height / 2);
-            SyncBounds();
+     
 
             if (_hasBow)
             {
-                flipped = aimTarget.X < position.X; // player faces the cursor
+                flipped = aimTarget.X < Position.X; // player faces the cursor
 
-                Vector2 hand = position + new Vector2(flipped ? -HAND_OFFSET.X : HAND_OFFSET.X, HAND_OFFSET.Y);
+                Vector2 hand = Position + new Vector2(flipped ? -HAND_OFFSET.X : HAND_OFFSET.X, HAND_OFFSET.Y);
                 Vector2 aim = aimTarget - hand;
 
                 if (aim.LengthSquared() > 1f)
@@ -223,9 +216,13 @@ namespace game_project_3
 
             if (_hasBow && clicked && _shootTimer <= 0f)
             {
-                Vector2 dir = new Vector2(MathF.Cos(_aimAngle), MathF.Sin(_aimAngle));
-                Arrows.Add(new ArrowSprite(_arrow, _bowPosition, dir));
-                _shootTimer = SHOOT_COOLDOWN;
+                Vector2 dir = aimTarget - _bowPosition;
+                if (dir.LengthSquared() > 0.0001f)
+                {
+                    dir.Normalize();
+                    Arrows.Add(new ArrowSprite(_arrow, _bowPosition, dir));
+                    _shootTimer = SHOOT_COOLDOWN;
+                }
             }
             _priorMouse = mouse;
 
@@ -238,10 +235,7 @@ namespace game_project_3
                 if (p.X < 0 || p.Y < 0 || p.X > WorldSize.X || p.Y > WorldSize.Y) Arrows[i].Kill();
 
                 if (!Arrows[i].IsAlive) Arrows.RemoveAt(i);
-            }
-
-
-            
+            }            
         }
 
 
@@ -256,65 +250,24 @@ namespace game_project_3
             }
         }
 
-        /// <summary>
-        /// update the bounding box center
-        /// </summary>
-        private void SyncBounds()
-        {
-            bounds.X = position.X - bounds.Width / 2;
-            bounds.Y = position.Y - bounds.Height / 2;
-        }
+       
 
-        private void Move(Vector2 delta, List<BoundingRectangle> solids)
-        {
-            // Horizontal
-            position.X += delta.X;
-            SyncBounds();
-            foreach (var solid in solids)
-            {
-                if (!Overlaps(bounds, solid)) continue;
-                if (delta.X > 0) position.X = solid.Left - bounds.Width / 2;
-                else if (delta.X < 0) position.X = solid.Right + bounds.Width / 2;
-                SyncBounds();
-            }
-
-            // Vertical
-            position.Y += delta.Y;
-            SyncBounds();
-            foreach (var solid in solids)
-            {
-                if (!Overlaps(bounds, solid)) continue;
-                if (delta.Y > 0) position.Y = solid.Top - bounds.Height / 2;
-                else if (delta.Y < 0) position.Y = solid.Bottom + bounds.Height / 2;
-                SyncBounds();
-            }
-        }
-
-        private static bool Overlaps(BoundingRectangle a, BoundingRectangle b)
-        {
-            const float epsilon = 0.01f; // ignore float error when sitting flush
-            return a.Left < b.Right - epsilon
-                && a.Right > b.Left + epsilon
-                && a.Top < b.Bottom - epsilon
-                && a.Bottom > b.Top + epsilon;
-        }
+        
 
         /// <summary>
         /// Draws the sprite using the supplied SpriteBatch
         /// </summary>
         /// <param name="gameTime">The game time</param>
         /// <param name="spriteBatch">The spritebatch to render with</param>
-        public void Draw(GameTime gameTime, SpriteBatch spriteBatch)
+        public override void Draw(GameTime gameTime, SpriteBatch spriteBatch)
         {
             SpriteEffects spriteEffects = (flipped) ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
 
-            
-
-            
+           
 
             var source = new Rectangle(animationFrame * 32, 0, 32, 32);
             
-            spriteBatch.Draw(texture, position, source, Color, 0, new Vector2(16, 16), 1f, spriteEffects, 0);
+            spriteBatch.Draw(Texture, Position, source, Color, 0, new Vector2(16, 16), 1f, spriteEffects, 0);
 
             if(_hasBow)
             {

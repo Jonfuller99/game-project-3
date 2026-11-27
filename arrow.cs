@@ -6,7 +6,7 @@ namespace game_project_3
 {
     public class ArrowSprite : ProjectileSprite
     {
-        private const float SCALE = 0.25f;
+        private const float SCALE = 0.50f;
         private const float ART_ANGLE = 0f; // direction the arrow art points (0 = right)
 
         public ArrowSprite(Texture2D texture, Vector2 position, Vector2 direction)

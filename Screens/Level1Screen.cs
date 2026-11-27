@@ -139,7 +139,7 @@ namespace Screens
                 
 
                 characterPlaceHolder.LoadContent(game.Content);
-                characterPlaceHolder.position = _tilemap.GetPoints("Spawns", "player_spawn")[0];
+                characterPlaceHolder.Position = _tilemap.GetPoints("Spawns", "player_spawn")[0];
                 characterPlaceHolder.WorldSize = new Vector2(mapW, mapH );
 
 
@@ -235,6 +235,7 @@ namespace Screens
 
             foreach(var enemy in enemies)
             {
+                enemy.Update(gameTime, _solids);
                 if (enemy.Bounds.CollidesWith(characterPlaceHolder.Bounds))
                 {
                     characterPlaceHolder.Color = Color.Red;
@@ -360,7 +361,7 @@ namespace Screens
 
         private void SaveGame()
         {
-            var save = new JsonSave(characterPlaceHolder.position, gemsCollected, gems, _gemPoints);
+            var save = new JsonSave(characterPlaceHolder.Position, gemsCollected, gems, _gemPoints);
             save.SaveToFile();
         }
 
@@ -369,7 +370,7 @@ namespace Screens
             var save = JsonSave.LoadFromFile();
             if (save == null) return;
 
-            characterPlaceHolder.position = save.PlayerPosition;
+            characterPlaceHolder.Position = save.PlayerPosition;
             gemsCollected = save.GemsCollected;
 
             // Match saved gems to the ones loaded from the map by position
@@ -398,7 +399,7 @@ namespace Screens
             var viewport = game.GraphicsDevice.Viewport;
             Vector2 visibleSize = new Vector2(viewport.Width, viewport.Height) / Zoom;
 
-            Vector2 cameraPos = characterPlaceHolder.position - visibleSize / 2f;
+            Vector2 cameraPos = characterPlaceHolder.Position - visibleSize / 2f;
 
             float maxX = Math.Max(0, _tilemap.WidthInPixels - visibleSize.X);
             float maxY = Math.Max(0, _tilemap.HeightInPixels - visibleSize.Y);
