@@ -126,14 +126,14 @@ namespace Screens
                 
                 foreach (Vector2 p in _enemyPoints)
                 {
-                    enemies.Add(new EnemySprite(p));  
+                    enemies.Add(new EnemySprite(p) { WorldSize = new Vector2(mapW, mapH) });
                 }
                 foreach(var enemy in enemies) enemy.LoadContent(game.Content);
 
 
                 foreach (Vector2 p in _brutePoints)
                 {
-                    brutes.Add(new BruteSprite(p));  
+                    brutes.Add(new BruteSprite(p) );  
                 }
                 foreach(var brute in brutes) brute.LoadContent(game.Content);
                 
@@ -233,14 +233,10 @@ namespace Screens
             }
 
 
-            foreach(var enemy in enemies)
+            foreach (var enemy in enemies)
             {
+                enemy.PlayerCenter = characterPlaceHolder.Position + new Vector2(characterPlaceHolder.Bounds.Width    / 2f, characterPlaceHolder.Bounds.Height / 2f);
                 enemy.Update(gameTime, _solids);
-                if (enemy.Bounds.CollidesWith(characterPlaceHolder.Bounds))
-                {
-                    characterPlaceHolder.Color = Color.Red;
-            
-                }
             }
 
             foreach(var brute in brutes)

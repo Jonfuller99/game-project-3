@@ -34,6 +34,8 @@ namespace game_project_3
         private Texture2D _bow;
         private bool _hasBow;
 
+        private int health  = 3;
+
 
         private const float BOW_SCALE = 0.32f;
         private const float BOW_DISTANCE = 6f;                        // how far the bow sits out from the hand

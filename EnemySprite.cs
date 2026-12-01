@@ -10,11 +10,6 @@ using CollisionExample.Collisions;
 namespace game_project_3
 {
 
-
-    
-    
-
-
     /// <summary>
     /// A class representing a damage orb sprite sprite
     /// </summary>
@@ -27,10 +22,8 @@ namespace game_project_3
 
         private BoudningCircle _bounds; 
         private BoudningCircle viewRadius; 
-        private int borderMinX = 0;
-        private int borderMinY = 0;
-        private int borderMaxX = 800;
-        private int borderMaxY = 480;
+     
+        
 
         /// <summary>
         /// The boudning volume of the sprite
@@ -48,15 +41,37 @@ namespace game_project_3
         /// Creates a new gem sprite
         /// </summary> 
         /// <param name="position">The position of the sprite in the game</param>
+        // public EnemySprite(Vector2 position)
+        // {
+        //     // spawn point = bottom of the sprite
+        //     Position = new Vector2(position.X - SpriteSize / 2f, position.Y - SpriteSize);
+
+        //     // keep the hitbox centered on the sprite
+        //     _bounds = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), SpriteSize / 2f);
+
+        //     viewRadius = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), 240f);
+        // }
+
+        private Vector2 spawnCenter;
+        private readonly Random rng = new Random();
+        private Vector2 idleDir = Vector2.Zero;
+        private double idleTimer;
+
+        private const float IdleSpeed = 20f;     // pixels per second
+        private const float ChaseSpeed = 45f;    // slow chase
+        private const float LeashDistance = 96f; // how far idle wandering can stray from spawn
+
+        /// <summary>Set by the screen every frame before Update</summary>
+        public Vector2 PlayerCenter;
+
         public EnemySprite(Vector2 position)
         {
-            // spawn point = bottom of the sprite
             Position = new Vector2(position.X - SpriteSize / 2f, position.Y - SpriteSize);
+            Vector2 half = new Vector2(SpriteSize / 2f);
 
-            // keep the hitbox centered on the sprite
-            _bounds = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), SpriteSize / 2f);
-
-            viewRadius = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), 240f);
+            _bounds = new BoudningCircle(Position + half, SpriteSize / 2f);
+            viewRadius = new BoudningCircle(Position + half, 240f);
+            spawnCenter = Position + half;
         }
 
         /// <summary>
@@ -72,22 +87,7 @@ namespace game_project_3
 
         protected override void OnBlocked()
         {
-            // e.g. turn around when hitting a wall instead of pinning to the edge
-            switch (Direction)
-            {
-                case Direction.Up:
-                    Direction = Direction.Down;
-                    break;
-                case Direction.Down:
-                    Direction = Direction.Up;
-                    break;
-                case Direction.Right:
-                    Direction = Direction.Left;
-                    break;
-                case Direction.Left:
-                    Direction = Direction.Right;
-                    break;                
-            }
+            idleTimer = 0; // forces a new idle direction next update
         }
 
         /// <summary>
@@ -96,59 +96,53 @@ namespace game_project_3
         /// <param name="gameTime">The GameTime</param>
         public override void Update(GameTime gameTime, List<BoundingRectangle> solids)
         {
-            directionTimer += gameTime.ElapsedGameTime.TotalSeconds;
-            if(directionTimer > 2.0)
+            float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            Vector2 half = new Vector2(SpriteSize / 2f);
+            Vector2 center = Position + half;
+
+            Vector2 toPlayer = PlayerCenter - center;
+            bool chasing = toPlayer.LengthSquared() <= viewRadius.Radius * viewRadius.Radius;
+
+            Vector2 velocity = Vector2.Zero;
+
+            if (chasing)
             {
-                switch (Direction)
+                if (toPlayer != Vector2.Zero)
+                    velocity = Vector2.Normalize(toPlayer) * ChaseSpeed;
+                idleTimer = 0; // pick a fresh idle direction once the player leaves
+            }
+            else
+            {
+                idleTimer -= gameTime.ElapsedGameTime.TotalSeconds;
+                if (idleTimer <= 0)
                 {
-                    case Direction.Up:
-                        Direction = Direction.Down;
-                        break;
-                    case Direction.Down:
-                        Direction = Direction.Right;
-                        break;
-                    case Direction.Right:
-                        Direction = Direction.Left;
-                        break;
-                    case Direction.Left:
-                        Direction = Direction.Up;
-                        break;                
+                    idleTimer = 1.0 + rng.NextDouble() * 2.0; // 1-3 seconds
+
+                    Vector2 fromSpawn = center - spawnCenter;
+                    if (fromSpawn.Length() > LeashDistance)
+                    {
+                        // too far from home: walk back
+                        idleDir = Vector2.Normalize(-fromSpawn);
+                    }
+                    else if (rng.NextDouble() < 0.3)
+                    {
+                        idleDir = Vector2.Zero; // stand still sometimes
+                    }
+                    else
+                    {
+                        float angle = (float)(rng.NextDouble() * MathHelper.TwoPi);
+                        idleDir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+                    }
                 }
-                directionTimer -= 2.0;
+                velocity = idleDir * IdleSpeed;
             }
 
-            float movementSpeed = 3;
+            Move(velocity * dt, solids);
 
-       
-            Vector2 delta =  new Vector2(1, -1);
-
-
-            
-            // Move enemy
-            switch(Direction)
-            {
-                    case Direction.Up:
-                        delta.Y -= movementSpeed;
-                        break;
-                    case Direction.Down:
-                        delta.Y += movementSpeed;
-                        break;
-                    case Direction.Right:
-                        delta.X += movementSpeed;
-                        break;
-                    case Direction.Left:
-                        delta.X -= movementSpeed;
-                        break;                
-            }
-
-            Position.X = MathHelper.Clamp(Position.X, borderMinX, borderMaxX);
-            Position.Y = MathHelper.Clamp(Position.Y, borderMinY, borderMaxY);
-
-            Move(delta * (float)gameTime.ElapsedGameTime.TotalSeconds, solids);
-            _bounds.Center = Position;
-            viewRadius.Center = Position;
-            
-        }            
+            center = Position + half;
+            _bounds.Center = center;
+            viewRadius.Center = center;
+        }          
 
         /// <summary>
         /// Draws the sprite using the supplied SpriteBatch
