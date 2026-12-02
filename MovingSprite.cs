@@ -20,6 +20,30 @@ public abstract class MovingSprite
     protected BoundingRectangle Body => new BoundingRectangle(
         Position - BodySize / 2f, BodySize.X, BodySize.Y);
 
+
+    public int MaxHealth { get; protected set; } = 3;
+    public int Health { get; protected set; } = 3;
+    public bool IsAlive => Health > 0;
+
+    public void SetHealth(int value) => Health = MathHelper.Clamp(value, 0, MaxHealth);
+    protected float invulnTimer;
+    protected float InvulnDuration = 0f;   // player sets this to ~1f
+    public bool IsInvulnerable => invulnTimer > 0f;
+
+    /// <returns>true if damage was actually applied</returns>
+    public virtual bool TakeDamage(int amount)
+    {
+        if (!IsAlive || IsInvulnerable) return false;
+        Health -= amount;
+        invulnTimer = InvulnDuration;
+        return true;
+    }
+
+    protected void TickInvuln(float dt)
+    {
+        if (invulnTimer > 0f) invulnTimer -= dt;
+    }
+
     public abstract void LoadContent(ContentManager content);
     public abstract void Draw(GameTime gameTime, SpriteBatch spriteBatch);
     public virtual void Update(GameTime gameTime, List<BoundingRectangle> solids) { }

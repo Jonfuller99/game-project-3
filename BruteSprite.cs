@@ -1,139 +1,159 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
 using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Input;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Content;
 using CollisionExample.Collisions;
 
 namespace game_project_3
 {
-
-
-    
-    
-
-
     /// <summary>
-    /// A class representing a damage orb sprite sprite
+    /// A big, fast, tanky enemy that wanders, chases, and occasionally dashes
     /// </summary>
-    public class BruteSprite
+    public class BruteSprite : MovingSprite
     {
-        private Texture2D texture;
-
-        private Texture2D hitbox;
-        private double directionTimer;
-
-        private BoudningCircle bounds; 
-        private int borderMinX = 0;
-        private int borderMinY = 0;
-        private int borderMaxX = 800;
-        private int borderMaxY = 480;
-
-        /// <summary>
-        /// The boudning volume of the sprite
-        /// </summary>
-        public BoudningCircle Bounds => bounds;
-        /// <summary>
-        /// the direction of the orb
-        /// </summary>
-        public Direction Direction;
-
-        /// <summary>
-        /// The position of the orb
-        /// </summary>
-        public Vector2 Position;
         private const int SpriteSize = 32;
+        private const float DrawScale = 1.5f;                       // 48px on screen
+        private const float BodyDiameter = SpriteSize * DrawScale;  // 48
 
-        /// <summary>
-        /// Creates a new gem sprite
-        /// </summary> 
-        /// <param name="position">The position of the sprite in the game</param>
-        public BruteSprite(Vector2 position)
+        // Movement (enemies: idle 20, chase 45)
+        private const float IdleSpeed = 50f;
+        private const float ChaseSpeed = 110f;
+        private const float LeashDistance = 160f;
+        private const float ViewRadius = 300f;
+
+        // Dash (same step-burst as TripSprite, aimed at the player)
+        private const int DashSteps = 10;
+        private const float DashStepSize = 5f;
+        private const float DashRange = 220f;       // only dash when the player is this close
+        private const float DashWindup = 0.4f;      // brief telegraph before the dash
+        private const float DashCooldownMin = 3f;
+        private const float DashCooldownMax = 6f;
+
+        private BoudningCircle _bounds;
+        private Vector2 spawnCenter;
+        private readonly Random rng = new Random();
+
+        private Vector2 idleDir = Vector2.Zero;
+        private double idleTimer;
+
+        private float dashCooldown;
+        private float windupTimer;      // > 0 while winding up
+        private bool windingUp;
+
+        /// <summary>Set by the screen every frame before Update (player's center)</summary>
+        public Vector2 PlayerCenter;
+
+        public BoudningCircle Bounds => _bounds;
+
+        protected override Vector2 BodySize => new Vector2(BodyDiameter, BodyDiameter);
+
+        public BruteSprite(Vector2 spawnPoint)
         {
-            // spawn point = bottom of the sprite
-            this.Position = new Vector2(position.X - SpriteSize / 2f, position.Y - SpriteSize);
+            // spawn point = bottom-center of the sprite, Position = center
+            Position = new Vector2(spawnPoint.X, spawnPoint.Y - BodyDiameter / 2f);
+            spawnCenter = Position;
 
-            // keep the hitbox centered on the sprite
-            this.bounds = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), SpriteSize / 2f);
+            _bounds = new BoudningCircle(Position, BodyDiameter / 2f);
+
+            MaxHealth = 10;
+            Health = 10;
+            InvulnDuration = 0.1f;   // short hit flash, also stops one arrow double-hitting
+
+            dashCooldown = DashCooldownMin + (float)rng.NextDouble() * (DashCooldownMax - DashCooldownMin);
         }
 
-        /// <summary>
-        /// Loads the sprite texture using the provided ContentManager
-        /// </summary>
-        /// <param name="content">The ContentManager to load with</param>
-        public void LoadContent(ContentManager content)
+        public override void LoadContent(ContentManager content)
         {
-            texture = content.Load<Texture2D>("brute");
-            hitbox = content.Load<Texture2D>("32x32CircleHitBox");
+            Texture = content.Load<Texture2D>("brute");
         }
 
-        /// <summary>
-        /// Updates the sprite's position based on user input
-        /// </summary>
-        /// <param name="gameTime">The GameTime</param>
-        public void Update(GameTime gameTime)
+        protected override void OnBlocked()
         {
-            directionTimer += gameTime.ElapsedGameTime.TotalSeconds;
-            if(directionTimer > 2.0)
+            idleTimer = 0; // pick a new idle direction after hitting something
+        }
+
+        public override void Update(GameTime gameTime, List<BoundingRectangle> solids)
+        {
+            float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            TickInvuln(dt);
+            dashCooldown -= dt;
+
+            Vector2 toPlayer = PlayerCenter - Position;
+            float distSq = toPlayer.LengthSquared();
+            bool chasing = distSq <= ViewRadius * ViewRadius;
+
+            Vector2 velocity = Vector2.Zero;
+
+            if (windingUp)
             {
-                switch (Direction)
+                // stand still, then dash at wherever the player is now
+                windupTimer -= dt;
+                if (windupTimer <= 0f)
                 {
-                    case Direction.Up:
-                        Direction = Direction.Down;
-                        break;
-                    case Direction.Down:
-                        Direction = Direction.Right;
-                        break;
-                    case Direction.Right:
-                        Direction = Direction.Left;
-                        break;
-                    case Direction.Left:
-                        Direction = Direction.Up;
-                        break;                
+                    windingUp = false;
+                    if (toPlayer != Vector2.Zero)
+                    {
+                        Vector2 step = Vector2.Normalize(toPlayer) * DashStepSize;
+                        for (int i = 0; i < DashSteps; i++) Move(step, solids);
+                    }
+                    dashCooldown = DashCooldownMin + (float)rng.NextDouble() * (DashCooldownMax - DashCooldownMin);
                 }
-                directionTimer -= 2.0;
             }
-
-            // Move damage orb
-            switch(Direction)
+            else if (chasing)
             {
-                    case Direction.Up:
-                        Position += new Vector2(0, -1) * 100 * (float) gameTime.ElapsedGameTime.TotalSeconds;
-                        break;
-                    case Direction.Down:
-                        Position += new Vector2(0, 1) * 100 * (float) gameTime.ElapsedGameTime.TotalSeconds;
-                        break;
-                    case Direction.Right:
-                        Position += new Vector2(-1, 0) * 100 * (float) gameTime.ElapsedGameTime.TotalSeconds;
-                        break;
-                    case Direction.Left:
-                        Position += new Vector2(1, 0) * 100 * (float) gameTime.ElapsedGameTime.TotalSeconds;
-                        break;                
+                if (toPlayer != Vector2.Zero)
+                    velocity = Vector2.Normalize(toPlayer) * ChaseSpeed;
+                idleTimer = 0;
+
+                if (dashCooldown <= 0f && distSq <= DashRange * DashRange)
+                {
+                    windingUp = true;
+                    windupTimer = DashWindup;
+                }
+            }
+            else
+            {
+                idleTimer -= dt;
+                if (idleTimer <= 0)
+                {
+                    idleTimer = 0.5 + rng.NextDouble() * 1.5;
+
+                    Vector2 fromSpawn = Position - spawnCenter;
+                    if (fromSpawn.Length() > LeashDistance)
+                    {
+                        idleDir = Vector2.Normalize(-fromSpawn);
+                    }
+                    else if (rng.NextDouble() < 0.2)
+                    {
+                        idleDir = Vector2.Zero;
+                    }
+                    else
+                    {
+                        float angle = (float)(rng.NextDouble() * MathHelper.TwoPi);
+                        idleDir = new Vector2((float)Math.Cos(angle), (float)Math.Sin(angle));
+                    }
+                }
+                velocity = idleDir * IdleSpeed;
             }
 
-            Position.X = MathHelper.Clamp(Position.X, borderMinX, borderMaxX);
-            Position.Y = MathHelper.Clamp(Position.Y, borderMinY, borderMaxY);
-            bounds.Center.X = Position.X + 16;
-            bounds.Center.Y = Position.Y + 16;
-            
-        }            
+            Move(velocity * dt, solids);
 
-        /// <summary>
-        /// Draws the sprite using the supplied SpriteBatch
-        /// </summary>
-        /// <param name="gameTime">The game time</param>
-        /// <param name="spriteBatch">The spritebatch to render with</param>
-        public void Draw(GameTime gameTime, SpriteBatch spriteBatch)
-        {   
-            
-            var source = new Rectangle(0, 0, 32, 32);
-            spriteBatch.Draw(texture, Position, source, Color.White);
+            _bounds.Center = Position;
+        }
 
-            // Rectangle rect = new ((int)(bounds.Center.X - bounds.Radius), (int)(bounds.Center.Y - bounds.Radius), (int)bounds.Radius*2, (int)bounds.Radius*2);
-            // spriteBatch.Draw(hitbox, rect, Color.White);
-            
+        public override void Draw(GameTime gameTime, SpriteBatch spriteBatch)
+        {
+            var source = new Rectangle(0, 0, SpriteSize, SpriteSize);
+
+            Color tint = Color.White;
+            if (windingUp)
+                tint = Color.Orange;                                   // telegraph the dash
+            else if (IsInvulnerable)
+                tint = Color.Red * 0.6f;                               // hit flash
+
+            spriteBatch.Draw(Texture, Position, source, tint, 0f,
+                new Vector2(SpriteSize / 2f), DrawScale, SpriteEffects.None, 0f);
         }
     }
 }

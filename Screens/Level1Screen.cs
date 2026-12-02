@@ -22,6 +22,8 @@ namespace Screens
     {
         private Game game;
         private ContentManager _content;
+
+        private readonly Hud _hud = new Hud();
         private SpriteFont _gameFont;
 
         private Vector2 _playerPosition = new Vector2(100, 100);
@@ -29,7 +31,7 @@ namespace Screens
 
         private SpriteBatch _spriteBatch;
     
-
+        private Popup _popup = new Popup();
 
         private KeyboardState _prevKeys;
         public Tilemap _tilemap;
@@ -40,7 +42,8 @@ namespace Screens
 
         public int gemsCollected;
         public SoundEffect gemPickup;
-        public SoundEffect hit;
+        public SoundEffect death;
+        public SoundEffect hitmarker;
         private List<BoundingRectangle> _solids;
 
         private List<GemSprite> gems = new List<GemSprite>();
@@ -52,7 +55,14 @@ namespace Screens
 
         private List<BruteSprite> brutes = new List<BruteSprite>();
         private List<Vector2> _brutePoints;
+
+        private List<BoundingRectangle> _backHomeAreas;
+        private List<BoundingRectangle> _lockedAreas;
+
+        private bool _deathShown;
         
+        private bool _wasInArea;
+
 
 
         private readonly Random _random = new Random();
@@ -60,9 +70,14 @@ namespace Screens
         private float _pauseAlpha;
         private readonly InputAction _pauseAction;
 
-        public Level1Screen(TripSprite player)
-        {
+        private readonly GameProgress _progress;
+        private Texture2D _pixel;
+        private bool _bruteDeadShown;
+        private bool _hadBrutes;
 
+        public Level1Screen(TripSprite player, GameProgress progress)
+        {
+            _progress = progress;
             characterPlaceHolder = player;
 
             TransitionOnTime = TimeSpan.FromSeconds(1.5);
@@ -78,6 +93,7 @@ namespace Screens
         {
                 game = ScreenManager.Game;
 
+                _hud.LoadContent(game.Content);
 
                 // _rain = new RainParticleSystem(game) ;
                 // game.Components.Add(_rain);
@@ -100,7 +116,9 @@ namespace Screens
                 // _gameFont = game.Content.Load<SpriteFont>("File");
 
                 gemPickup = game.Content.Load<SoundEffect>("gem_pickup");
-                hit = game.Content.Load<SoundEffect>("hit");
+                
+                death = game.Content.Load<SoundEffect>("hit");
+                hitmarker = game.Content.Load<SoundEffect>("hitmarker");
                 
                 
                 _tilemap = new Tilemap(Path.Combine(game.Content.RootDirectory, "level1.tmx"), "Tileset_Interior Wood_Gnomenlied");
@@ -110,6 +128,9 @@ namespace Screens
 
                 _solids = _tilemap.GetAllSolidRectangles("PlayerBorder");
 
+                _backHomeAreas = _tilemap.GetRectangleObjects("InteractAreas", "back_home");
+                _lockedAreas = _tilemap.GetRectangleObjects("InteractAreas", "locked_area");
+
                 _gemPoints = _tilemap.GetPoints("GemSpawns", "gem");
 
                 foreach (Vector2 p in _gemPoints)
@@ -117,6 +138,8 @@ namespace Screens
                     gems.Add(new GemSprite(p));  
                 }
                 foreach(var gem in gems) gem.LoadContent(game.Content);
+                foreach (int i in _progress.Level1GemIndices)
+                    if (i < gems.Count) gems[i].Collected = true;
 
 
                 _enemyPoints = _tilemap.GetPoints("Spawns", "enemy_spawn");
@@ -124,18 +147,27 @@ namespace Screens
                 _brutePoints = _tilemap.GetPoints("Spawns", "brute_spawn");
                 
                 
-                foreach (Vector2 p in _enemyPoints)
+                for (int i = 0; i < _enemyPoints.Count; i++)
                 {
-                    enemies.Add(new EnemySprite(p) { WorldSize = new Vector2(mapW, mapH) });
+                    if (_progress.DeadEnemyIndices.Contains(i)) continue;   // already killed
+                    enemies.Add(new EnemySprite(_enemyPoints[i])
+                        { WorldSize = new Vector2(mapW, mapH), SpawnIndex = i });
                 }
-                foreach(var enemy in enemies) enemy.LoadContent(game.Content);
+                foreach (var enemy in enemies) enemy.LoadContent(game.Content);
 
-
-                foreach (Vector2 p in _brutePoints)
+                if (!_progress.BruteDefeated)                                // don't respawn a dead brute
                 {
-                    brutes.Add(new BruteSprite(p) );  
+                    foreach (Vector2 p in _brutePoints)
+                        brutes.Add(new BruteSprite(p) { WorldSize = new Vector2(mapW, mapH) });
+                    foreach (var brute in brutes) brute.LoadContent(game.Content);
                 }
-                foreach(var brute in brutes) brute.LoadContent(game.Content);
+
+                gemsCollected = _progress.Gems;
+                _hadBrutes = brutes.Count > 0 || _progress.BruteDefeated;
+                _bruteDeadShown = _progress.BruteDefeated;
+
+                _pixel = new Texture2D(game.GraphicsDevice, 1, 1);
+                _pixel.SetData(new[] { Color.White });
                 
 
                 characterPlaceHolder.LoadContent(game.Content);
@@ -185,6 +217,10 @@ namespace Screens
             base.Update(gameTime, otherScreenHasFocus, false);
             if (!IsActive) return;
 
+            _hud.Update(gameTime);
+
+            _popup.Update(gameTime);
+            
             // // Gradually fade in or out depending on whether we are covered by the pause screen.
             if (coveredByOtherScreen)
                 _pauseAlpha = Math.Min(_pauseAlpha + 1f / 32, 1);
@@ -207,7 +243,6 @@ namespace Screens
             {
                 DeleteSave();
             }
-            _prevKeys = keys;
 
             // TODO: Add your update logic here
             MouseState mouse = Mouse.GetState();
@@ -217,6 +252,29 @@ namespace Screens
             characterPlaceHolder.Update(gameTime, _solids, mouseWorld);
             characterPlaceHolder.Color = Color.White;
 
+            bool inArea = false;
+            foreach(var area in _backHomeAreas)
+            {
+                if (!area.CollidesWith(characterPlaceHolder.Bounds)) continue;
+                inArea = true;
+
+                    if (_hadBrutes && brutes.Count == 0)
+                    {
+                        
+                        characterPlaceHolder.Color = Color.Green;
+                        _popup.Show("Press 'E' to go back home.", 4f);
+                        if(keys.IsKeyDown(Keys.E) && _prevKeys.IsKeyUp(Keys.E))
+                        {
+                            ReturnToLobby();
+                            return;
+                        }
+                    }
+                    else if (!_wasInArea) 
+                    {
+                        _popup.Show("KILL. THE. BRUTE.", 4f);
+                    }
+            }
+            _wasInArea = inArea;
 
 
 
@@ -237,14 +295,9 @@ namespace Screens
             {
                 enemy.PlayerCenter = characterPlaceHolder.Position + new Vector2(characterPlaceHolder.Bounds.Width    / 2f, characterPlaceHolder.Bounds.Height / 2f);
                 enemy.Update(gameTime, _solids);
-            }
-
-            foreach(var brute in brutes)
-            {
-                if (brute.Bounds.CollidesWith(characterPlaceHolder.Bounds))
+                if (enemy.Bounds.CollidesWith(characterPlaceHolder.Bounds))
                 {
-                    characterPlaceHolder.Color = Color.Red;
-                    
+                    if (characterPlaceHolder.TakeDamage(1)) death.Play();
                 }
             }
 
@@ -252,14 +305,62 @@ namespace Screens
             {
                 foreach (var enemy in enemies)
                 {
-                    if (arrow.IsAlive && arrow.Bounds.CollidesWith(enemy.Bounds))
+                    if (arrow.IsAlive && enemy.IsAlive && arrow.Bounds.CollidesWith(enemy.Bounds))
                     {
                         arrow.Kill();
-                        // enemy.TakeDamage(arrow.Damage);  // once enemies have health
+                        hitmarker.Play();
+                        enemy.TakeDamage(1);
+                        break;                       // one arrow, one target
+                    }
+                    
+                }
+
+                foreach (var brute in brutes)
+                {
+                    if (arrow.IsAlive && brute.IsAlive  && arrow.Bounds.CollidesWith(brute.Bounds))
+                    { 
+                        arrow.Kill(); 
+                        hitmarker.Play();
+                        brute.TakeDamage(1); 
+                        break;
                     }
                 }
             }
 
+            // brutes vs player
+            foreach (var brute in brutes)
+            {
+                brute.PlayerCenter = characterPlaceHolder.Position;   // Position is already the center
+                brute.Update(gameTime, _solids);
+
+                if (brute.Bounds.CollidesWith(characterPlaceHolder.Bounds))
+                {
+                    if (characterPlaceHolder.TakeDamage(1)) death.Play();
+                }
+            }
+
+
+            // cleanup (after all loops, never inside a foreach over the list)
+
+            foreach (var e in enemies)
+                if (!e.IsAlive) _progress.DeadEnemyIndices.Add(e.SpawnIndex);
+            enemies.RemoveAll(e => !e.IsAlive);
+            brutes.RemoveAll(b => !b.IsAlive);
+            if (_hadBrutes && !_bruteDeadShown && brutes.Count == 0)
+            {
+                _bruteDeadShown = true;
+                _progress.BruteDefeated = true;
+                _popup.Show("The brute is dead. Go back home the way you came!", 4f);
+                // open the gate here if you're still using one
+            }
+
+            if (!characterPlaceHolder.IsAlive && !_deathShown)
+            {
+                _deathShown = true;
+                ScreenManager.AddScreen(new DeathScreen(), ControllingPlayer);
+            }
+
+            _prevKeys = keys;
         }
 
         // Unlike the Update method, this will only be called when the gameplay screen is active.
@@ -346,11 +447,11 @@ namespace Screens
             _spriteBatch.End();
 
             _spriteBatch.Begin();
-            _spriteBatch.DrawString(_gameFont, $"Gems: {gemsCollected}", new Vector2(2, 2), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'P' to Save", new Vector2(1650, 2), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'L' to Load'", new Vector2(1650, 22), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'K' to Delete Save", new Vector2(1650, 44), Color.Black);
+            _popup.Draw(_spriteBatch, _gameFont, _pixel, game.GraphicsDevice.Viewport);
             _spriteBatch.End();
+
+            _hud.Draw(_spriteBatch, _gameFont, game.GraphicsDevice.Viewport,
+                characterPlaceHolder.Health, characterPlaceHolder.MaxHealth, gemsCollected);
 
         }
 
@@ -405,7 +506,23 @@ namespace Screens
                 * Matrix.CreateScale(Zoom, Zoom, 1f);
         }
 
+        private void ReturnToLobby()
+        {
+            _progress.Gems = gemsCollected;
+            _progress.Health = characterPlaceHolder.Health;
+            _progress.ReturningFromLevel = true;
+
+            _progress.Level1GemIndices.Clear();
+            for (int i = 0; i < gems.Count; i++)
+                if (gems[i].Collected) _progress.Level1GemIndices.Add(i);
+
+            LoadingScreen.Load(ScreenManager, true, ControllingPlayer, new GameplayScreen(_progress));
+        }
+
+
     }
+
+    
 
 
     

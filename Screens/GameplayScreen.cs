@@ -23,6 +23,7 @@ namespace Screens
     public class GameplayScreen : GameScreen
     {
         private Game game;
+        private readonly Hud _hud = new Hud();
         private ContentManager _content;
         private SpriteFont _gameFont;
 
@@ -31,7 +32,7 @@ namespace Screens
 
         private SpriteBatch _spriteBatch;
     
-
+        private readonly GameProgress _progress;
 
         private KeyboardState _prevKeys;
         public Tilemap _tilemap;
@@ -57,17 +58,19 @@ namespace Screens
 
         private readonly Random _random = new Random();
 
-        private float _pauseAlpha;
         private readonly InputAction _pauseAction;
 
         private Popup _popup = new Popup();
         private Texture2D _pixel;
         private bool _wasInArea;
 
-        public GameplayScreen()
+        public GameplayScreen(GameProgress progress = null)
         {
+            _progress = progress ?? new GameProgress();
+            
             TransitionOnTime = TimeSpan.FromSeconds(1.5);
             TransitionOffTime = TimeSpan.FromSeconds(0.5);
+            
 
             _pauseAction = new InputAction(
                 new[] { Buttons.Start, Buttons.Back },
@@ -78,7 +81,7 @@ namespace Screens
         public override void Activate(bool instancePreserved)
         {
                 game = ScreenManager.Game;
-
+                _hud.LoadContent(game.Content);
 
                 _rain = new RainParticleSystem(game) ;
                 game.Components.Add(_rain);
@@ -139,10 +142,26 @@ namespace Screens
                 MediaPlayer.IsRepeating = true;
                 MediaPlayer.Volume = 0.50f; 
                 MediaPlayer.Play(rain);
-            
-            
 
 
+
+
+                gemsCollected = _progress.Gems;
+
+                foreach (int i in _progress.CollectedGemIndices)
+                    if (i < gems.Count) gems[i].Collected = true;
+
+                if (_progress.RelicCollected) _relic.Collected = true;
+                characterPlaceHolder.HasBow = _progress.HasBow;
+                if (_progress.Health >= 0) characterPlaceHolder.SetHealth(_progress.Health);
+
+                if (_progress.ReturningFromLevel)
+                {
+                    // optional: put the player back at the level door instead of the start
+                    var back = _tilemap.GetPoints("SpawnPoint", "LevelReturn");
+                    if (back.Count > 0) characterPlaceHolder.Position = back[0];
+                    _progress.ReturningFromLevel = false;
+                }
         }
 
 
@@ -166,6 +185,8 @@ namespace Screens
         {
             base.Update(gameTime, otherScreenHasFocus, false);
             if (!IsActive) return;
+
+            _hud.Update(gameTime);
 
             if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.Escape))
             game.Exit();//COME BACK CHANGE TO OPTIONS MENU OR PAUSE MENU
@@ -222,7 +243,8 @@ namespace Screens
                         _popup.Show("Press 'E' to enter. Be ready.", 4f);
                         if(keys.IsKeyDown(Keys.E) && _prevKeys.IsKeyUp(Keys.E))
                         {
-                            LoadingScreen.Load(ScreenManager, true, 0, new Level1Screen(characterPlaceHolder));
+                            SaveProgress();
+                            LoadingScreen.Load(ScreenManager, true, 0, new Level1Screen(characterPlaceHolder, _progress));
                             return;
                         }
                     }
@@ -326,12 +348,10 @@ namespace Screens
             
             _spriteBatch.End();
 
-            _spriteBatch.Begin();
-            _spriteBatch.DrawString(_gameFont, $"Gems: {gemsCollected}", new Vector2(2, 2), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'P' to Save", new Vector2(1650, 2), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'L' to Load'", new Vector2(1650, 22), Color.Black);
-            _spriteBatch.DrawString(_gameFont, $"Press 'K' to Delete Save", new Vector2(1650, 44), Color.Black);
+            _hud.Draw(_spriteBatch, _gameFont, game.GraphicsDevice.Viewport,
+                characterPlaceHolder.Health, characterPlaceHolder.MaxHealth, gemsCollected);
 
+            _spriteBatch.Begin();
             _popup.Draw(_spriteBatch, _gameFont, _pixel, game.GraphicsDevice.Viewport);
             _spriteBatch.End();
 
@@ -345,6 +365,18 @@ namespace Screens
         {
             var save = new JsonSave(characterPlaceHolder.Position, gemsCollected, gems, _gemPoints);
             save.SaveToFile();
+        }
+
+        private void SaveProgress()
+        {
+            _progress.Gems = gemsCollected;
+            _progress.Health = characterPlaceHolder.Health;
+            _progress.HasBow = characterPlaceHolder.HasBow;
+            _progress.RelicCollected = _relic.Collected;
+
+            _progress.CollectedGemIndices.Clear();
+            for (int i = 0; i < gems.Count; i++)
+                if (gems[i].Collected) _progress.CollectedGemIndices.Add(i);
         }
 
         private void LoadGame()

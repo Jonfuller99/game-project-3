@@ -18,10 +18,12 @@ namespace game_project_3
         private Texture2D texture;
 
         private Texture2D hitbox;
-        private double directionTimer;
 
         private BoudningCircle _bounds; 
         private BoudningCircle viewRadius; 
+
+
+        public int SpawnIndex;
      
         
 
@@ -37,21 +39,6 @@ namespace game_project_3
         protected override Vector2 BodySize => new Vector2(32, 32);
         private const int SpriteSize = 32;
 
-        /// <summary>
-        /// Creates a new gem sprite
-        /// </summary> 
-        /// <param name="position">The position of the sprite in the game</param>
-        // public EnemySprite(Vector2 position)
-        // {
-        //     // spawn point = bottom of the sprite
-        //     Position = new Vector2(position.X - SpriteSize / 2f, position.Y - SpriteSize);
-
-        //     // keep the hitbox centered on the sprite
-        //     _bounds = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), SpriteSize / 2f);
-
-        //     viewRadius = new BoudningCircle(Position + new Vector2(SpriteSize / 2f), 240f);
-        // }
-
         private Vector2 spawnCenter;
         private readonly Random rng = new Random();
         private Vector2 idleDir = Vector2.Zero;
@@ -66,12 +53,10 @@ namespace game_project_3
 
         public EnemySprite(Vector2 position)
         {
-            Position = new Vector2(position.X - SpriteSize / 2f, position.Y - SpriteSize);
-            Vector2 half = new Vector2(SpriteSize / 2f);
-
-            _bounds = new BoudningCircle(Position + half, SpriteSize / 2f);
-            viewRadius = new BoudningCircle(Position + half, 240f);
-            spawnCenter = Position + half;
+            Position = new Vector2(position.X, position.Y - SpriteSize / 2f);
+            _bounds = new BoudningCircle(Position, SpriteSize / 2f);
+            viewRadius = new BoudningCircle(Position, 240f);
+            spawnCenter = Position;
         }
 
         /// <summary>
@@ -97,8 +82,7 @@ namespace game_project_3
         public override void Update(GameTime gameTime, List<BoundingRectangle> solids)
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
-            Vector2 half = new Vector2(SpriteSize / 2f);
-            Vector2 center = Position + half;
+            Vector2 center = Position;
 
             Vector2 toPlayer = PlayerCenter - center;
             bool chasing = toPlayer.LengthSquared() <= viewRadius.Radius * viewRadius.Radius;
@@ -139,7 +123,7 @@ namespace game_project_3
 
             Move(velocity * dt, solids);
 
-            center = Position + half;
+            center = Position;
             _bounds.Center = center;
             viewRadius.Center = center;
         }          
@@ -153,14 +137,15 @@ namespace game_project_3
         {   
             
             var source = new Rectangle(0, 0, 32, 32);
-            spriteBatch.Draw(texture, Position, source, Color.White);
+            spriteBatch.Draw(texture, Position, source, Color.White, 0f,
+                    new Vector2(16, 16), 1f, SpriteEffects.None, 0f);
 
             // Rectangle rect = new ((int)(bounds.Center.X - bounds.Radius), (int)(bounds.Center.Y - bounds.Radius), (int)bounds.Radius*2, (int)bounds.Radius*2);
             // spriteBatch.Draw(hitbox, rect, Color.White);
 
-            float scale = (viewRadius.Radius * 2f) / 32f;
-            spriteBatch.Draw(hitbox, viewRadius.Center, null, Color.White * 0.4f,
-                0f, new Vector2(16, 16), scale, SpriteEffects.None, 0f);
+            // float scale = (viewRadius.Radius * 2f) / 32f;
+            // spriteBatch.Draw(hitbox, viewRadius.Center, null, Color.White * 0.4f,
+            //     0f, new Vector2(16, 16), scale, SpriteEffects.None, 0f);
             
         }
     }

@@ -34,7 +34,6 @@ namespace game_project_3
         private Texture2D _bow;
         private bool _hasBow;
 
-        private int health  = 3;
 
 
         private const float BOW_SCALE = 0.32f;
@@ -90,7 +89,8 @@ namespace game_project_3
 
         public TripSprite(Game game)
         {
-            this.game = game;            
+            this.game = game;   
+            InvulnDuration = 1f;          
         }
 
         /// <summary>
@@ -116,6 +116,7 @@ namespace game_project_3
         public void Update(GameTime gameTime,  List<BoundingRectangle> solids, Vector2 aimTarget)
         {
             float dt = (float)gameTime.ElapsedGameTime.TotalSeconds;
+            TickInvuln(dt);  
             _shootTimer -= dt;
 
             MouseState mouse = Mouse.GetState();
@@ -264,12 +265,12 @@ namespace game_project_3
         public override void Draw(GameTime gameTime, SpriteBatch spriteBatch)
         {
             SpriteEffects spriteEffects = (flipped) ? SpriteEffects.FlipHorizontally : SpriteEffects.None;
-
+            Color tint = IsInvulnerable && ((int)(invulnTimer * 10) % 2 == 0) ? Color.Red * 0.5f : Color;
            
 
             var source = new Rectangle(animationFrame * 32, 0, 32, 32);
             
-            spriteBatch.Draw(Texture, Position, source, Color, 0, new Vector2(16, 16), 1f, spriteEffects, 0);
+            spriteBatch.Draw(Texture, Position, source, tint, 0, new Vector2(16, 16), 1f, spriteEffects, 0);
 
             if(_hasBow)
             {
