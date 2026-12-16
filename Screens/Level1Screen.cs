@@ -62,6 +62,8 @@ namespace Screens
         private bool _deathShown;
         
         private bool _wasInArea;
+        
+        
 
 
 
@@ -173,6 +175,10 @@ namespace Screens
                 characterPlaceHolder.LoadContent(game.Content);
                 characterPlaceHolder.Position = _tilemap.GetPoints("Spawns", "player_spawn")[0];
                 characterPlaceHolder.WorldSize = new Vector2(mapW, mapH );
+
+                var nav = new NavGrid(_solids, mapW, mapH, 32 / 2);
+                foreach (var enemy in enemies) enemy.Nav = nav;
+                foreach (var brute in brutes) brute.Nav = nav;
 
 
 
@@ -350,8 +356,8 @@ namespace Screens
             {
                 _bruteDeadShown = true;
                 _progress.BruteDefeated = true;
-                _popup.Show("The brute is dead. Go back home the way you came!", 4f);
-                // open the gate here if you're still using one
+                if (characterPlaceHolder.IsAlive)   // don't stack on top of the death screen
+                    ScreenManager.AddScreen(new VictoryScreen(), ControllingPlayer);
             }
 
             if (!characterPlaceHolder.IsAlive && !_deathShown)

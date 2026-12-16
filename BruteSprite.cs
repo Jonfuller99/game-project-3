@@ -44,6 +44,9 @@ namespace game_project_3
         /// <summary>Set by the screen every frame before Update (player's center)</summary>
         public Vector2 PlayerCenter;
 
+        /// <summary>Shared pathfinding grid, set by the screen</summary>
+        public NavGrid Nav;
+
         public BoudningCircle Bounds => _bounds;
 
         protected override Vector2 BodySize => new Vector2(BodyDiameter, BodyDiameter);
@@ -81,7 +84,9 @@ namespace game_project_3
 
             Vector2 toPlayer = PlayerCenter - Position;
             float distSq = toPlayer.LengthSquared();
-            bool chasing = distSq <= ViewRadius * ViewRadius;
+            Vector2 pathDir = Vector2.Zero;
+            bool chasing = distSq <= ViewRadius * ViewRadius
+                && Nav.TryGetDirection(Position, PlayerCenter, BodySize, out pathDir);
 
             Vector2 velocity = Vector2.Zero;
 
@@ -95,15 +100,14 @@ namespace game_project_3
                     if (toPlayer != Vector2.Zero)
                     {
                         Vector2 step = Vector2.Normalize(toPlayer) * DashStepSize;
-                        for (int i = 0; i < DashSteps; i++) Move(step, solids);
+                        for (int i = 0; i < DashSteps; i++) Slide(step, solids);
                     }
                     dashCooldown = DashCooldownMin + (float)rng.NextDouble() * (DashCooldownMax - DashCooldownMin);
                 }
             }
             else if (chasing)
             {
-                if (toPlayer != Vector2.Zero)
-                    velocity = Vector2.Normalize(toPlayer) * ChaseSpeed;
+                velocity = pathDir * ChaseSpeed;
                 idleTimer = 0;
 
                 if (dashCooldown <= 0f && distSq <= DashRange * DashRange)
@@ -137,9 +141,16 @@ namespace game_project_3
                 velocity = idleDir * IdleSpeed;
             }
 
-            Move(velocity * dt, solids);
+            Slide(velocity * dt, solids);
 
             _bounds.Center = Position;
+        }
+
+        /// <summary>Moves one axis at a time so a blocked axis doesn't stop the other</summary>
+        private void Slide(Vector2 delta, List<BoundingRectangle> solids)
+        {
+            if (delta.X != 0) Move(new Vector2(delta.X, 0), solids);
+            if (delta.Y != 0) Move(new Vector2(0, delta.Y), solids);
         }
 
         public override void Draw(GameTime gameTime, SpriteBatch spriteBatch)

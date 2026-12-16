@@ -51,6 +51,9 @@ namespace game_project_3
         /// <summary>Set by the screen every frame before Update</summary>
         public Vector2 PlayerCenter;
 
+        /// <summary>Shared pathfinding grid, set by the screen</summary>
+        public NavGrid Nav;
+
         public EnemySprite(Vector2 position)
         {
             Position = new Vector2(position.X, position.Y - SpriteSize / 2f);
@@ -85,14 +88,15 @@ namespace game_project_3
             Vector2 center = Position;
 
             Vector2 toPlayer = PlayerCenter - center;
-            bool chasing = toPlayer.LengthSquared() <= viewRadius.Radius * viewRadius.Radius;
+            Vector2 pathDir = Vector2.Zero;
+            bool chasing = toPlayer.LengthSquared() <= viewRadius.Radius * viewRadius.Radius
+                && Nav.TryGetDirection(center, PlayerCenter, BodySize, out pathDir);
 
             Vector2 velocity = Vector2.Zero;
 
             if (chasing)
             {
-                if (toPlayer != Vector2.Zero)
-                    velocity = Vector2.Normalize(toPlayer) * ChaseSpeed;
+                velocity = pathDir * ChaseSpeed;
                 idleTimer = 0; // pick a fresh idle direction once the player leaves
             }
             else
@@ -121,12 +125,19 @@ namespace game_project_3
                 velocity = idleDir * IdleSpeed;
             }
 
-            Move(velocity * dt, solids);
+            Slide(velocity * dt, solids);
 
             center = Position;
             _bounds.Center = center;
             viewRadius.Center = center;
         }          
+
+        /// <summary>Moves one axis at a time so a blocked axis doesn't stop the other</summary>
+        private void Slide(Vector2 delta, List<BoundingRectangle> solids)
+        {
+            if (delta.X != 0) Move(new Vector2(delta.X, 0), solids);
+            if (delta.Y != 0) Move(new Vector2(0, delta.Y), solids);
+        }
 
         /// <summary>
         /// Draws the sprite using the supplied SpriteBatch
